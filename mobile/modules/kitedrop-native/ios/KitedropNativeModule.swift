@@ -118,18 +118,24 @@ private func pollOutboxes() async throws -> Int {
 }
 
 private func sendText(_ targets: [String], _ text: String) async throws -> [String] {
-  try await wrapAsync { try await KitedropRuntime.shared.node().sendText(targets: targets, text: text) }
+  let ids = try await wrapAsync { try await KitedropRuntime.shared.node().sendText(targets: targets, text: text) }
+  KitedropShared.sent(to: targets)
+  return ids
 }
 
 private func sendLink(_ targets: [String], _ url: String) async throws -> [String] {
-  try await wrapAsync { try await KitedropRuntime.shared.node().sendLink(targets: targets, url: url) }
+  let ids = try await wrapAsync { try await KitedropRuntime.shared.node().sendLink(targets: targets, url: url) }
+  KitedropShared.sent(to: targets)
+  return ids
 }
 
 private func sendFile(_ targets: [String], _ path: String, _ name: String?, _ mime: String?) async throws -> [String] {
   let p = path.hasPrefix("file://") ? (URL(string: path)?.path ?? path) : path
-  return try await wrapAsync {
+  let ids = try await wrapAsync {
     try await KitedropRuntime.shared.node().sendFile(targets: targets, path: p, name: name, mime: mime)
   }
+  KitedropShared.sent(to: targets)
+  return ids
 }
 
 private func removeDevice(_ id: String) async throws {

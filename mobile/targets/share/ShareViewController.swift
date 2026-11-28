@@ -1,3 +1,4 @@
+import Intents
 import KitedropCore
 import UIKit
 import UniformTypeIdentifiers
@@ -62,7 +63,12 @@ final class ShareViewController: UIViewController {
 
     summary.text = describe(providers())
     // iPhones do not listen, so they cannot be targets of a direct upload.
+    // The device this phone sent to last comes first (D42).
+    let last = KitedropShared.lastUsedDevice
+    let suggested = (extensionContext?.intent as? INSendMessageIntent)?.conversationIdentifier
     let targets = KitedropShared.loadDevices().filter { $0.platform != "ios" }
+      .enumerated().sorted { ($0.element.id == last ? 0 : 1, $0.offset) < ($1.element.id == last ? 0 : 1, $1.offset) }
+      .map(\.element)
     if targets.isEmpty {
       show("No device to send to. Open kitedrop and add your computer or Android phone first.", ok: false)
     }
@@ -74,6 +80,15 @@ final class ShareViewController: UIViewController {
       }, for: .touchUpInside)
       rows.append(row)
       list.addArrangedSubview(row)
+      // The saved online state is from the app's last run; ask the device itself. Opened from a
+      // share sheet suggestion (the top row of people and apps): send to the device it names
+      // (Apple: the intent's conversation identifier) once the check has answered.
+      KitedropShared.reachableAddress(of: d) { [weak self] address in
+        DispatchQueue.main.async {
+          row.setReachable(address)
+          if d.id == suggested { self?.choose(row) }
+        }
+      }
     }
   }
 
@@ -135,7 +150,7 @@ final class ShareViewController: UIViewController {
   }
 
   private func start(target: KitedropShared.SharedDevice, row: DeviceRow) {
-    guard let address = target.addresses.first else {
+    guard let address = row.liveAddress ?? target.addresses.first else {
       return finish("\(target.name) has not been seen on the network yet. Open kitedrop once while both are on the same Wi-Fi.", ok: false, delay: 3)
     }
     let items = providers()
@@ -146,6 +161,7 @@ final class ShareViewController: UIViewController {
     func next(_ i: Int) {
       guard i < items.count else {
         if let failure, sent == 0 { return finish(failure, ok: false, delay: 2.5) }
+        KitedropShared.sent(to: [target.id])
         let what = items.count == 1 ? "" : " \(sent) of \(items.count)"
         return finish("Sending\(what) to \(target.name). kitedrop shows when it is delivered.", ok: failure == nil)
       }
@@ -280,7 +296,11 @@ private final class LogoView: UIView {
 /// One device card: platform icon with online dot, name, status line, chevron.
 private final class DeviceRow: UIControl {
   let device: KitedropShared.SharedDevice
+  /// The address that answered the live check, if any.
+  private(set) var liveAddress: String?
   private let sub = UILabel()
+  private let dot = UIView()
+  private var chosen = false
   private let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
   private let spinner = UIActivityIndicatorView(style: .medium)
 
@@ -303,7 +323,6 @@ private final class DeviceRow: UIControl {
     avatar.layer.cornerCurve = .continuous
     avatar.translatesAutoresizingMaskIntoConstraints = false
     avatar.addSubview(icon)
-    let dot = UIView()
     dot.backgroundColor = device.online ? Palette.ok : Palette.muted
     dot.layer.cornerRadius = 6.5
     dot.layer.borderWidth = 2
@@ -364,7 +383,16 @@ private final class DeviceRow: UIControl {
     alpha = dimmed ? 0.4 : 1
   }
 
+  /// Result of the live check: the answering address, or nil (offline).
+  func setReachable(_ address: String?) {
+    liveAddress = address
+    dot.backgroundColor = address != nil ? Palette.ok : Palette.muted
+    guard !chosen, !device.addresses.isEmpty else { return }
+    sub.text = "\(Self.platformName(device.platform)) · \(address != nil ? "online" : "offline")"
+  }
+
   func setChosen(_ text: String) {
+    chosen = true
     isEnabled = false
     layer.borderColor = Palette.accent.cgColor
     layer.borderWidth = 2
@@ -383,9 +411,13 @@ private final class DeviceRow: UIControl {
     }
   }
 
+  static func platformName(_ platform: String) -> String {
+    ["macos": "Mac", "windows": "Windows", "android": "Android"][platform] ?? platform
+  }
+
   static func status(_ d: KitedropShared.SharedDevice) -> String {
-    let platform = ["macos": "Mac", "windows": "Windows", "android": "Android"][d.platform] ?? d.platform
+    let platform = platformName(d.platform)
     if d.addresses.isEmpty { return "\(platform) · not seen on the network yet" }
-    return "\(platform) · \(d.online ? "online" : "offline")"
+    return "\(platform) · checking…"
   }
 }

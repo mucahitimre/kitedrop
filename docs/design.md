@@ -1,5 +1,7 @@
-# kitedrop — Design v2.6
+# kitedrop — Design v2.7
 
+v2.7 (2026-11-28, owner request): the iPhone share sheet suggests the devices this phone sent to (top row, like
+recent chats); the share extension checks online state live and lists the last used device first (D42).
 v2.6 (2026-11-20, approved by the owner): macOS "Share → kitedrop" through a share extension (moved into v1
 from §11); folders are sent as a .zip (D38, D39).
 v2.5 (2026-11-19, approved by the owner): desktops can pair by copying and pasting the pairing link (D31).
@@ -93,7 +95,10 @@ Technical detail choices inside a decision are free but must be logged in [decis
 
 - **iPhone send:** Swift share extension (app group) → reads the device list from the shared container →
   stream-encrypts the envelope into a file in the shared container through the core → hands it to a
-  background `URLSession` upload → exits. Mind the memory limit (stream from the file URL).
+  background `URLSession` upload → exits. Mind the memory limit (stream from the file URL). The extension
+  checks each device live when it opens and lists the last used one first; every send donates an
+  `INSendMessageIntent` so iOS can offer that device in the share sheet's top row, and tapping it sends
+  there directly (D42).
 - **iPhone receive:** when the app opens and when a notification is tapped, polls every member's outbox,
   downloads envelopes, sends receipts. Photo/video → Photos (with permission), file → a kitedrop folder in
   Files, text/link → clipboard.

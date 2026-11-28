@@ -163,3 +163,10 @@ with cargo-xwin (Microsoft license accepted by the owner); Windows test later.
 - `v0.1.1`: macOS app notarized by Apple (`scripts/release-mac.sh`); a downloaded DMG is accepted by Gatekeeper as
   "Notarized Developer ID". Both phones run the current build.
 - Open: iPhone push (Expo / APNs), Apple and Android signing secrets for CI, TestFlight, Phase 4 test round.
+
+## 2026-11-28 — Copy fix on macOS; iPhone share sheet suggestions (D42)
+
+- macOS notification "Copy" now puts the received file and, for images, the picture on the pasteboard
+  (`osascript` left it empty on macOS 27). Checked against the pasteboard; not yet tried in the installed app.
+- iPhone share extension: live online check, last used device first, share sheet top-row suggestion that sends
+  directly. Built code typechecks; needs an install on the iPhone and the owner's try.

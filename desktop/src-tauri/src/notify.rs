@@ -100,17 +100,13 @@ fn copy(app: &AppHandle, text: &str) {
 
 /// Puts the file itself on the clipboard, ready to paste into Finder / Explorer, chat or mail.
 fn copy_file(path: &std::path::Path) {
-    let p = path.to_string_lossy();
     #[cfg(target_os = "macos")]
-    {
-        let quoted = p.replace('\\', "\\\\").replace('"', "\\\"");
-        let _ = std::process::Command::new("osascript")
-            .arg("-e")
-            .arg(format!("set the clipboard to (POSIX file \"{quoted}\")"))
-            .spawn();
+    if !mac::copy_file(path) {
+        tracing::warn!("copy to pasteboard failed: {}", path.display());
     }
     #[cfg(windows)]
     {
+        let p = path.to_string_lossy();
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let quoted = p.replace('\'', "''");
@@ -265,6 +261,51 @@ mod mac {
         );
     }
 
+    /// One pasteboard item with the file URL (Finder pastes the file) and, for an image, the
+    /// picture itself as PNG / TIFF (chat, mail, Notes, browsers paste the image). `osascript`'s
+    /// `set the clipboard to (POSIX file …)` was used before; on macOS 27 it only empties the
+    /// pasteboard (measured 2026-11-28).
+    pub fn copy_file(path: &std::path::Path) -> bool {
+        use objc2_app_kit::{
+            NSImage, NSPasteboard, NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardTypePNG,
+            NSPasteboardTypeTIFF, NSPasteboardWriting,
+        };
+        use objc2_foundation::{NSData, NSURL};
+
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+        let Some(url_string) = url.absoluteString() else {
+            return false;
+        };
+        let item = NSPasteboardItem::new();
+        if !item.setString_forType(&url_string, unsafe { NSPasteboardTypeFileURL }) {
+            return false;
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+        if ext == "png"
+            && let Ok(bytes) = std::fs::read(path)
+        {
+            item.setData_forType(&NSData::with_bytes(&bytes), unsafe { NSPasteboardTypePNG });
+        }
+        const IMAGES: &[&str] = &[
+            "png", "jpg", "jpeg", "heic", "heif", "gif", "tif", "tiff", "bmp", "webp",
+        ];
+        if IMAGES.contains(&ext.as_str())
+            && let Some(tiff) = NSImage::initWithContentsOfURL(NSImage::alloc(), &url)
+                .and_then(|img| img.TIFFRepresentation())
+        {
+            item.setData_forType(&tiff, unsafe { NSPasteboardTypeTIFF });
+        }
+        let pb = NSPasteboard::generalPasteboard();
+        pb.clearContents();
+        let objects: Retained<NSArray<ProtocolObject<dyn NSPasteboardWriting>>> =
+            NSArray::from_retained_slice(&[ProtocolObject::from_retained(item)]);
+        pb.writeObjects(&objects)
+    }
+
     pub fn post(id: &str, title: &str, body: &str, category: &str) {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(title));
@@ -310,5 +351,17 @@ mod win {
             })
             .show()
             .is_ok()
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    /// Writes the real pasteboard, so it only runs on request:
+    /// `KITEDROP_COPY_TEST=/path/to/image.png cargo test -p kitedrop-desktop copy_file -- --ignored`
+    #[test]
+    #[ignore]
+    fn copy_file_puts_file_and_image_on_pasteboard() {
+        let path = std::env::var("KITEDROP_COPY_TEST").expect("KITEDROP_COPY_TEST");
+        assert!(super::mac::copy_file(std::path::Path::new(&path)));
     }
 }

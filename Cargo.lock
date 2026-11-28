@@ -2633,6 +2633,7 @@ dependencies = [
  "keyring",
  "kitedrop-core",
  "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
  "objc2-user-notifications",
  "qrcode",

@@ -467,3 +467,29 @@ Windows yet — Phase 5 adds a Windows job so this class of bug is caught before
   release builds installed on both phones.
 - Rust `glib` (GTK, unsound iterator): only in the Linux dependency tree of Tauri (`cargo tree -i glib` is empty
   for macOS, Windows, Android and iOS); no Linux build is shipped. Dismissed as "vulnerable code not used".
+
+## D42 — Copy on macOS, live online state and share sheet suggestions on iPhone (owner feedback, 2026-11-28)
+
+- **macOS "Copy" on a received file did nothing.** It ran `osascript -e 'set the clipboard to (POSIX file …)'`.
+  Measured on macOS 27: the command exits 0 and leaves the pasteboard with **zero items** (the inspector was
+  checked first on `pbcopy` text, which showed one item). Replaced by a native `NSPasteboard` write
+  (`objc2-app-kit`, same objc2 family the notifications already use): one pasteboard item with
+  `public.file-url` (Finder pastes the file) and, for images, `public.png` (PNG files, original bytes) and
+  `public.tiff` (any image, through `NSImage`), so chat, mail, Notes and browsers paste the picture. Checked:
+  the written URL, PNG bytes equal to the file, `NSImage(pasteboard:)` reads it. Windows path unchanged.
+- **iPhone share sheet showed the Mac offline while sending worked.** The extension showed `online` from
+  `devices.json`, which the app writes on its own runs (often while the Mac looked offline to a suspended app);
+  sending goes to the last known address and does not depend on it. The extension now asks every known address
+  `POST /v1/challenge` (no auth, protocol.md §6; 2 s timeout, all addresses at once) and shows the result; the
+  address that answered is also the one the upload uses.
+- **Last used device first, and in the share sheet's top row** (owner request: "like the last WhatsApp chat").
+  After each handed-off send (extension and app) the device id is stored in the app group and an outgoing
+  `INSendMessageIntent` is donated with `conversationIdentifier` = device id, the device name as
+  `speakableGroupName` and a 360 px platform image; the extension declares `IntentsSupported:
+  INSendMessageIntent`. Tapping the suggestion opens the extension with `extensionContext.intent`; it waits for
+  the live check of that device and sends straight away. Source: Apple, "Supporting suggestions in your app's
+  share extension" (read 2026-11-28). The ranking of the top row is iOS's own; that a kitedrop device appears
+  there after a few sends is **not verified** until tried on the phone. Donations of a removed device are not
+  deleted yet; tapping such a suggestion shows the normal list.
+- Apple's article says to replace `NSExtensionActivationRule = TRUEPREDICATE` before App Store review; this
+  matters for TestFlight / App Store, not for the current development installs.

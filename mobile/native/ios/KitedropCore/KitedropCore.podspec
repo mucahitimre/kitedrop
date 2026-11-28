@@ -13,6 +13,8 @@ Pod::Spec.new do |s|
   s.swift_version    = '5.9'
   s.source_files     = 'Sources/**/*.swift'
   s.vendored_frameworks = 'KitedropFFI.xcframework'
+  # Share sheet suggestions (INSendMessageIntent donations, D42).
+  s.frameworks       = 'Intents', 'UIKit'
   # UniFFI-generated Swift is application-extension safe; required for the share extension.
   s.pod_target_xcconfig = { 'APPLICATION_EXTENSION_API_ONLY' => 'YES' }
 end

@@ -1,5 +1,7 @@
 import Foundation
+import Intents
 import Security
+import UIKit
 
 /// Code shared by the iOS app and the share extension. No React Native / Expo dependency.
 ///
@@ -106,6 +108,106 @@ public enum KitedropShared {
   public static func loadDevices() -> [SharedDevice] {
     guard let data = try? Data(contentsOf: devicesFile) else { return [] }
     return (try? JSONDecoder().decode([SharedDevice].self, from: data)) ?? []
+  }
+
+  // MARK: Last used device and share sheet suggestions (D42)
+
+  private static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
+  private static let lastUsedKey = "lastUsedDevice"
+
+  /// The device this phone sent to most recently (listed first in the share extension).
+  public static var lastUsedDevice: String? { defaults?.string(forKey: lastUsedKey) }
+
+  /// Call after a send was handed off: remembers the device and donates an outgoing
+  /// `INSendMessageIntent` per device, so iOS can offer it in the top row of the share sheet
+  /// (Apple: "Supporting suggestions in your app's share extension"; the app and the extension both
+  /// donate). The conversation identifier is the device id; the extension reads it back from
+  /// `extensionContext.intent` when the suggestion is tapped.
+  public static func sent(to deviceIds: [String]) {
+    let devices = loadDevices()
+    let targets = deviceIds.compactMap { id in devices.first { $0.id == id && $0.platform != "ios" } }
+    guard let last = targets.last else { return }
+    defaults?.set(last.id, forKey: lastUsedKey)
+    for d in targets {
+      let intent = INSendMessageIntent(
+        recipients: nil, outgoingMessageType: .outgoingMessageText, content: nil,
+        speakableGroupName: INSpeakableString(spokenPhrase: d.name), conversationIdentifier: d.id,
+        serviceName: nil, sender: nil, attachments: nil)
+      if let png = suggestionImage(platform: d.platform) {
+        intent.setImage(INImage(imageData: png), forParameterNamed: \.speakableGroupName)
+      }
+      let interaction = INInteraction(intent: intent, response: nil)
+      interaction.direction = .outgoing
+      interaction.donate { error in
+        if let error { log("donate_failed,\(d.id),\(error.localizedDescription)") }
+      }
+    }
+  }
+
+  /// The suggestion's picture: the app's blue square with the device's platform symbol, 360 px
+  /// (Apple asks for at least 360 px for suggestion images).
+  static func suggestionImage(platform: String) -> Data? {
+    let symbol: String
+    switch platform {
+    case "macos": symbol = "laptopcomputer"
+    case "windows": symbol = "desktopcomputer"
+    default: symbol = "smartphone"
+    }
+    let size = CGSize(width: 360, height: 360)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let config = UIImage.SymbolConfiguration(pointSize: 170, weight: .medium)
+    guard let glyph = UIImage(systemName: symbol, withConfiguration: config)?
+      .withTintColor(.white, renderingMode: .alwaysOriginal)
+    else { return nil }
+    return UIGraphicsImageRenderer(size: size, format: format).pngData { _ in
+      UIColor(red: 0x25 / 255, green: 0x63 / 255, blue: 0xeb / 255, alpha: 1).setFill()
+      UIBezierPath(rect: CGRect(origin: .zero, size: size)).fill()
+      let g = glyph.size
+      glyph.draw(in: CGRect(x: (size.width - g.width) / 2, y: (size.height - g.height) / 2, width: g.width, height: g.height))
+    }
+  }
+
+  // MARK: Live online check (share extension)
+
+  private static let probeSession: URLSession = {
+    let c = URLSessionConfiguration.ephemeral
+    c.timeoutIntervalForRequest = 2
+    c.timeoutIntervalForResource = 3
+    c.waitsForConnectivity = false
+    return URLSession(configuration: c)
+  }()
+
+  /// Asks every known address of a device at once (`POST /v1/challenge`, no auth, protocol.md §6)
+  /// and reports the first one that answers like a kitedrop node, or nil after ~2 s. The device list
+  /// the app leaves for the extension carries only the online state of the app's last run.
+  public static func reachableAddress(of device: SharedDevice, done: @escaping (String?) -> Void) {
+    let lock = NSLock()
+    var answered = false
+    var left = device.addresses.count
+    guard left > 0 else { return done(nil) }
+    for address in device.addresses {
+      guard let url = URL(string: "http://\(address)/v1/challenge") else {
+        lock.lock(); left -= 1; let last = left == 0 && !answered; lock.unlock()
+        if last { done(nil) }
+        continue
+      }
+      var req = URLRequest(url: url)
+      req.httpMethod = "POST"
+      req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      req.httpBody = Data("{}".utf8)
+      probeSession.dataTask(with: req) { data, response, _ in
+        let ok = (response as? HTTPURLResponse)?.statusCode == 200
+          && (data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["nonce"] != nil)
+        lock.lock()
+        left -= 1
+        let report = ok && !answered
+        if report { answered = true }
+        let none = left == 0 && !answered
+        lock.unlock()
+        if report { done(address) } else if none { done(nil) }
+      }.resume()
+    }
   }
 
   // MARK: Diagnostics log (`unix_ms,line`, shared by app and extension, last 200 KB)
