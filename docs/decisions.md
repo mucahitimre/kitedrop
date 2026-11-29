@@ -560,3 +560,22 @@ Windows yet — Phase 5 adds a Windows job so this class of bug is caught before
   your app's share extension" names only the extension's `IntentsSupported`, but developers report that
   donations fail with `IntentsErrorDomain` 1901 when the app does not declare the intent type. Declaring it is
   harmless; whether it was the reason the top-row suggestion did not show yet is **not verified**.
+
+## D46 — A file batch ends when its notification is acted on; clicking keeps the focus elsewhere (2026-11-29)
+
+Owner report after D43: a single photo was clicked, a second photo sent later showed "2 files", and clicking
+the notification brought kitedrop's window to the front, so the keyboard was not in Finder.
+
+- A batch now ends as soon as its notification is clicked, copied from or closed; the next file starts a new
+  notification. Without any action, files from one sender stay one batch while they arrive less than
+  **5 minutes** apart (was 2 minutes; the owner asked for 5). Files that arrived after the notification was
+  last updated, but before the action, move to a new notification instead of being lost.
+- Closing counts as an action: macOS categories set `CustomDismissAction`
+  (`UNNotificationDismissActionIdentifier`), Windows uses the toast's dismissed event with reason
+  `UserCanceled` only (a toast that times out into the Action Center was not seen).
+- macOS activates the app when its notification is clicked. kitedrop now hides itself
+  (`NSApplication.hide`, 150 ms after the click, on the main thread) and then runs the action, so Finder (or
+  the browser, or the app in front for copied text) keeps the focus. Notifications that open kitedrop's own
+  window are not hidden. Windows does not bring the app forward on a toast click.
+- Test: `notify::batch_tests::acting_on_a_notification_ends_its_batch`. That the focus stays in Finder is
+  **not verified** until the owner tries it.

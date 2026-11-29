@@ -45,8 +45,9 @@ block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSDictionary", "NSObject", "NSSet", "NSString", "NSURL"] }
 objc2-user-notifications = "0.3"
-# "Copy" on a received file: the file and, for an image, its picture on the pasteboard.
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSImage", "NSPasteboard", "NSPasteboardItem", "NSWorkspace"] }
+# "Copy" on a received file: the file and, for an image, its picture on the pasteboard; hiding the
+# app when a notification is clicked, so the folder keeps the focus.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSWorkspace"] }
 
 [target.'cfg(windows)'.dependencies]
 # Toasts with buttons and an activation callback (the crate the notification plugin uses).

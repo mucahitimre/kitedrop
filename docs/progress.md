@@ -179,4 +179,6 @@ with cargo-xwin (Microsoft license accepted by the owner); Windows test later.
 - Android: Sharing Shortcuts for the system share sheet, last used device first; installed by the owner from a
   kitedrop-sent APK, works.
 - iPhone app declares `INSendMessageIntent` (D45); reinstalled.
-- `v0.1.2` tagged; the release workflow builds the installers.
+- `v0.1.2` released (Windows, notarized macOS, Android).
+- After the release: a file batch ends when its notification is clicked, copied from or closed, 5-minute gap;
+  clicking no longer brings kitedrop to the front (D46). Installed on the Mac.

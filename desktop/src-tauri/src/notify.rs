@@ -75,15 +75,19 @@ fn lookup(id: &str) -> Option<Target> {
     t.1.iter().find(|(i, _)| i == id).map(|(_, t)| t.clone())
 }
 
-/// Files that arrive from one sender less than this apart belong to one batch.
-const BATCH_GAP: Duration = Duration::from_secs(120);
+/// Files that arrive from one sender less than this apart belong to one batch, as long as nobody
+/// acted on its notification yet (owner request, 2026-11-29: "5 minutes").
+const BATCH_GAP: Duration = Duration::from_secs(5 * 60);
 /// The notification is posted (or updated) once no new file came for this long.
 const QUIET: Duration = Duration::from_millis(1500);
 
 struct Batch {
     sender: String,
+    sender_name: String,
     id: String,
     files: Vec<PathBuf>,
+    /// How many of `files` the posted notification shows.
+    shown: usize,
     last: Instant,
     /// Bumped on every file; a delayed post only goes out if it is still the newest.
     generation: u64,
@@ -91,45 +95,91 @@ struct Batch {
 
 static BATCHES: Mutex<Vec<Batch>> = Mutex::new(Vec::new());
 
-/// A file was received: add it to the sender's batch and post / update its notification after a
-/// short quiet time, so a burst of files gives one notification.
+/// A file was received: add it to the sender's open batch and post / update its notification
+/// after a short quiet time, so a burst of files gives one notification. A batch stays open for
+/// [`BATCH_GAP`] after its last file and closes as soon as its notification is clicked, copied
+/// from or closed ([`close_batch`]), so the next file starts a new notification.
 pub fn file_received(sender_id: &str, sender_name: &str, path: PathBuf) {
     let (id, generation) = {
         let mut b = BATCHES.lock().unwrap_or_else(|e| e.into_inner());
         b.retain(|x| x.last.elapsed() < BATCH_GAP);
-        let batch = match b.iter().position(|x| x.sender == sender_id) {
-            Some(i) => &mut b[i],
+        let i = match b.iter().position(|x| x.sender == sender_id) {
+            Some(i) => i,
             None => {
-                let id = remember(Target::Files(Vec::new()));
-                b.push(Batch {
-                    sender: sender_id.to_owned(),
-                    id,
-                    files: Vec::new(),
-                    last: Instant::now(),
-                    generation: 0,
-                });
-                b.last_mut().expect("just pushed")
+                b.push(new_batch(sender_id, sender_name, Vec::new()));
+                b.len() - 1
             }
         };
-        batch.files.push(path);
-        batch.last = Instant::now();
-        batch.generation += 1;
-        update(&batch.id, Target::Files(batch.files.clone()));
-        (batch.id.clone(), batch.generation)
+        add_file(&mut b[i], path)
     };
-    let sender_name = sender_name.to_owned();
+    schedule_post(id, generation);
+}
+
+fn new_batch(sender: &str, sender_name: &str, files: Vec<PathBuf>) -> Batch {
+    Batch {
+        sender: sender.to_owned(),
+        sender_name: sender_name.to_owned(),
+        id: remember(Target::Files(files.clone())),
+        files,
+        shown: 0,
+        last: Instant::now(),
+        generation: 0,
+    }
+}
+
+fn add_file(batch: &mut Batch, path: PathBuf) -> (String, u64) {
+    batch.files.push(path);
+    batch.last = Instant::now();
+    batch.generation += 1;
+    update(&batch.id, Target::Files(batch.files.clone()));
+    (batch.id.clone(), batch.generation)
+}
+
+fn schedule_post(id: String, generation: u64) {
     std::thread::spawn(move || {
         std::thread::sleep(QUIET);
-        let files = {
-            let b = BATCHES.lock().unwrap_or_else(|e| e.into_inner());
-            match b.iter().find(|x| x.id == id && x.generation == generation) {
-                Some(x) => x.files.clone(),
+        let (sender_name, files) = {
+            let mut b = BATCHES.lock().unwrap_or_else(|e| e.into_inner());
+            match b
+                .iter_mut()
+                .find(|x| x.id == id && x.generation == generation)
+            {
+                Some(x) => {
+                    x.shown = x.files.len();
+                    (x.sender_name.clone(), x.files.clone())
+                }
                 None => return,
             }
         };
         let (title, body) = describe_files(&sender_name, &files);
         post(&id, &title, &body, &Target::Files(files));
     });
+}
+
+/// The notification `id` was acted on: its batch is closed. Files that arrived after it was last
+/// posted (not shown on it yet) move to a new batch with its own notification.
+fn close_batch(id: &str) {
+    let next = {
+        let mut b = BATCHES.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(i) = b.iter().position(|x| x.id == id) else {
+            return;
+        };
+        let old = b.remove(i);
+        if old.files.len() > old.shown {
+            let mut batch = new_batch(&old.sender, &old.sender_name, Vec::new());
+            for f in old.files[old.shown..].iter().cloned() {
+                add_file(&mut batch, f);
+            }
+            let next = (batch.id.clone(), batch.generation);
+            b.push(batch);
+            Some(next)
+        } else {
+            None
+        }
+    };
+    if let Some((id, generation)) = next {
+        schedule_post(id, generation);
+    }
 }
 
 fn describe_files(sender: &str, files: &[PathBuf]) -> (String, String) {
@@ -195,11 +245,16 @@ fn post(id: &str, title: &str, body: &str, target: &Target) {
     }
 }
 
-/// Runs an action: `"default"` (the notification was clicked), `"open"`, `"reveal"`, `"copy"`.
+/// Runs an action: `"default"` (the notification was clicked), `"open"`, `"reveal"`, `"copy"`,
+/// `"dismiss"` (the notification was closed). Any of them closes a file batch: the owner saw it.
 pub fn perform(id: &str, action: &str) {
     let Some(target) = lookup(id) else { return };
     let Some(app) = APP.get() else { return };
+    if matches!(target, Target::Files(_)) {
+        close_batch(id);
+    }
     match (&target, action) {
+        (_, "dismiss") => {}
         (Target::Files(f), "open") if f.len() == 1 => open(f[0].as_os_str()),
         (Target::Files(f), "copy") => copy_files(f),
         // Clicking the notification itself shows the files in their folder, selected (owner
@@ -284,9 +339,9 @@ mod mac {
     use objc2_user_notifications::{
         UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationAction,
         UNNotificationActionOptions, UNNotificationCategory, UNNotificationCategoryOptions,
-        UNNotificationDefaultActionIdentifier, UNNotificationPresentationOptions,
-        UNNotificationRequest, UNNotificationResponse, UNUserNotificationCenter,
-        UNUserNotificationCenterDelegate,
+        UNNotificationDefaultActionIdentifier, UNNotificationDismissActionIdentifier,
+        UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
+        UNUserNotificationCenter, UNUserNotificationCenterDelegate,
     };
 
     define_class!(
@@ -321,11 +376,17 @@ mod mac {
                 let action = response.actionIdentifier();
                 let action = if &*action == unsafe { UNNotificationDefaultActionIdentifier } {
                     "default".to_owned()
+                } else if &*action == unsafe { UNNotificationDismissActionIdentifier } {
+                    "dismiss".to_owned()
                 } else {
                     action.to_string()
                 };
-                super::perform(&id, &action);
                 handler.call(());
+                if action == "default" {
+                    clicked(id);
+                } else {
+                    super::perform(&id, &action);
+                }
             }
         }
     );
@@ -335,6 +396,30 @@ mod mac {
             let this = Self::alloc().set_ivars(());
             unsafe { msg_send![super(this), init] }
         }
+    }
+
+    /// Clicking a notification makes macOS activate kitedrop, which put its window above Finder and
+    /// took the keyboard (owner report, 2026-11-29). Except for the "open kitedrop" notifications,
+    /// kitedrop hides itself first, so the folder (or the browser, or the app that was in front for
+    /// a copied text) gets the focus. A short wait lets the activation finish before hiding.
+    fn clicked(id: String) {
+        let wants_window = matches!(super::lookup(&id), Some(super::Target::Window));
+        let Some(app) = super::APP.get().cloned() else {
+            return;
+        };
+        if wants_window {
+            super::perform(&id, "default");
+            return;
+        }
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            let _ = app.run_on_main_thread(move || {
+                if let Some(mtm) = objc2::MainThreadMarker::new() {
+                    objc2_app_kit::NSApplication::sharedApplication(mtm).hide(None);
+                }
+                super::perform(&id, "default");
+            });
+        });
     }
 
     /// UNUserNotificationCenter needs an app bundle; a bare debug binary would crash on it.
@@ -360,7 +445,8 @@ mod mac {
             &NSString::from_str(id),
             &NSArray::from_retained_slice(actions),
             &NSArray::new(),
-            UNNotificationCategoryOptions::empty(),
+            // Closing a notification is reported too ("dismiss"): it ends a file batch.
+            UNNotificationCategoryOptions::CustomDismissAction,
         )
     }
 
@@ -474,7 +560,7 @@ mod mac {
 
 #[cfg(windows)]
 mod win {
-    use tauri_winrt_notification::Toast;
+    use tauri_winrt_notification::{Toast, ToastDismissalReason};
 
     use super::Target;
 
@@ -497,10 +583,17 @@ mod win {
             Target::Text(_) => toast.add_button("Copy", "copy"),
             Target::Window => toast,
         };
-        let id = id.to_owned();
+        let (id, closed) = (id.to_owned(), id.to_owned());
         toast
             .on_activated(move |action| {
                 super::perform(&id, action.as_deref().unwrap_or("default"));
+                Ok(())
+            })
+            // Closed by the user (not timed out into the Action Center): ends a file batch.
+            .on_dismissed(move |reason| {
+                if matches!(reason, Some(ToastDismissalReason::UserCanceled)) {
+                    super::perform(&closed, "dismiss");
+                }
                 Ok(())
             })
             .show()
@@ -527,6 +620,44 @@ mod tests {
 #[cfg(test)]
 mod batch_tests {
     use std::path::PathBuf;
+
+    fn batch_of(sender: &str) -> Option<(String, Vec<PathBuf>, usize)> {
+        let b = super::BATCHES.lock().unwrap();
+        b.iter()
+            .find(|x| x.sender == sender)
+            .map(|x| (x.id.clone(), x.files.clone(), x.shown))
+    }
+
+    /// Files join one batch until its notification is acted on; then the next file starts a new
+    /// one, and files not shown yet when it was acted on move to a new batch.
+    #[test]
+    fn acting_on_a_notification_ends_its_batch() {
+        let sender = "batch-test-sender";
+        super::file_received(sender, "iPhone", PathBuf::from("/a.png"));
+        super::file_received(sender, "iPhone", PathBuf::from("/b.png"));
+        let (first, files, _) = batch_of(sender).unwrap();
+        assert_eq!(files.len(), 2);
+
+        // Posted (after the quiet time), then clicked: the batch is gone.
+        std::thread::sleep(super::QUIET + std::time::Duration::from_millis(300));
+        assert_eq!(batch_of(sender).unwrap().2, 2);
+        super::close_batch(&first);
+        assert!(batch_of(sender).is_none());
+
+        // The next file starts a new notification.
+        super::file_received(sender, "iPhone", PathBuf::from("/c.png"));
+        let (second, files, _) = batch_of(sender).unwrap();
+        assert_ne!(second, first);
+        assert_eq!(files, vec![PathBuf::from("/c.png")]);
+
+        // Acted on before the new file was shown: it moves on to its own notification.
+        super::file_received(sender, "iPhone", PathBuf::from("/d.png"));
+        super::close_batch(&second);
+        let (third, files, shown) = batch_of(sender).unwrap();
+        assert_ne!(third, second);
+        assert_eq!(files.len(), 2);
+        assert_eq!(shown, 0);
+    }
 
     #[test]
     fn describes_one_two_and_many_files() {
