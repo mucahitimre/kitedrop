@@ -182,3 +182,4 @@ with cargo-xwin (Microsoft license accepted by the owner); Windows test later.
 - `v0.1.2` released (Windows, notarized macOS, Android).
 - After the release: a file batch ends when its notification is clicked, copied from or closed, 5-minute gap;
   clicking no longer brings kitedrop to the front (D46). Installed on the Mac.
+- `v0.1.3` with D46.
