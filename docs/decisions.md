@@ -498,3 +498,9 @@ Windows yet — Phase 5 adds a Windows job so this class of bug is caught before
   Apple's documentation (it only says banners show at most two actions).
 - Apple's article says to replace `NSExtensionActivationRule = TRUEPREDICATE` before App Store review; this
   matters for TestFlight / App Store, not for the current development installs.
+- Device cards in the iPhone share extension (and the suggestion image) show the platform's mark in its colors
+  instead of a generic device symbol (owner request, 2026-11-29): Apple logo (SF Symbol `apple.logo`) on
+  graphite, four white panes on Windows blue, the Android robot head in Android green on its navy. Drawn in
+  code (`KitedropShared.platformTile`), no image assets. The Android robot is CC BY 3.0 (attribution in the
+  README); the marks are used only to name the kind of device. Whether Apple's SF Symbols terms allow
+  `apple.logo` here is **not verified** beyond it being a symbol Apple ships for referring to Apple.

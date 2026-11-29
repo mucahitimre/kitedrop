@@ -293,7 +293,7 @@ private final class LogoView: UIView {
   required init?(coder: NSCoder) { fatalError() }
 }
 
-/// One device card: platform icon with online dot, name, status line, chevron.
+/// One device card: platform mark with online dot, name, status line, chevron.
 private final class DeviceRow: UIControl {
   let device: KitedropShared.SharedDevice
   /// The address that answered the live check, if any.
@@ -313,16 +313,9 @@ private final class DeviceRow: UIControl {
     layer.borderWidth = 1
     layer.borderColor = Palette.line.cgColor
 
-    let icon = UIImageView(image: UIImage(systemName: Self.symbol(device.platform)))
-    icon.tintColor = Palette.accent
-    icon.contentMode = .scaleAspectFit
-    icon.translatesAutoresizingMaskIntoConstraints = false
-    let avatar = UIView()
-    avatar.backgroundColor = Palette.accentSoft
-    avatar.layer.cornerRadius = 11
-    avatar.layer.cornerCurve = .continuous
+    // The platform's own mark in its colors, so the device is recognised at a glance.
+    let avatar = UIImageView(image: KitedropShared.platformTile(device.platform, side: 42))
     avatar.translatesAutoresizingMaskIntoConstraints = false
-    avatar.addSubview(icon)
     dot.backgroundColor = device.online ? Palette.ok : Palette.muted
     dot.layer.cornerRadius = 6.5
     dot.layer.borderWidth = 2
@@ -355,8 +348,6 @@ private final class DeviceRow: UIControl {
     addSubview(row)
     NSLayoutConstraint.activate([
       avatar.widthAnchor.constraint(equalToConstant: 42), avatar.heightAnchor.constraint(equalToConstant: 42),
-      icon.centerXAnchor.constraint(equalTo: avatar.centerXAnchor), icon.centerYAnchor.constraint(equalTo: avatar.centerYAnchor),
-      icon.widthAnchor.constraint(equalToConstant: 22), icon.heightAnchor.constraint(equalToConstant: 22),
       dot.widthAnchor.constraint(equalToConstant: 13), dot.heightAnchor.constraint(equalToConstant: 13),
       dot.trailingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 2),
       dot.bottomAnchor.constraint(equalTo: avatar.bottomAnchor, constant: 2),
@@ -400,15 +391,6 @@ private final class DeviceRow: UIControl {
     sub.textColor = Palette.accent
     chevron.isHidden = true
     spinner.startAnimating()
-  }
-
-  static func symbol(_ platform: String) -> String {
-    switch platform {
-    case "macos": return "laptopcomputer"
-    case "windows": return "desktopcomputer"
-    case "ios": return "iphone"
-    default: return "smartphone"
-    }
   }
 
   static func platformName(_ platform: String) -> String {

@@ -223,3 +223,6 @@ GitHub release; iPhone builds go through TestFlight. See [docs/release.md](docs/
 - CI (GitHub Actions): Rust checks and tests on Linux and Windows, mobile typecheck and lint on every push and
   pull request.
 - License: [MIT](LICENSE) © 2026 Mücahit İmre
+- The Android robot is reproduced or modified from work created and shared by Google and used according to terms
+  described in the Creative Commons 3.0 Attribution License. Apple, Mac, Windows and Android are trademarks of
+  their owners; their marks only label which kind of device is which.

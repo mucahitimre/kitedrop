@@ -144,28 +144,77 @@ public enum KitedropShared {
     }
   }
 
-  /// The suggestion's picture: the app's blue square with the device's platform symbol, 360 px
-  /// (Apple asks for at least 360 px for suggestion images).
+  /// The suggestion's picture: the device's platform tile, 360 px (Apple asks for at least 360 px).
   static func suggestionImage(platform: String) -> Data? {
-    let symbol: String
-    switch platform {
-    case "macos": symbol = "laptopcomputer"
-    case "windows": symbol = "desktopcomputer"
-    default: symbol = "smartphone"
-    }
-    let size = CGSize(width: 360, height: 360)
+    platformTile(platform, side: 360, scale: 1, rounded: false).pngData()
+  }
+
+  // MARK: Platform tiles (share extension device cards and suggestions)
+
+  /// A square in the platform's colors with its mark: the Apple logo (SF Symbol `apple.logo`, used only
+  /// to name a Mac), the four Windows panes, the Android robot's head (drawn here; the Android robot is
+  /// Google's work shared under CC BY 3.0). `scale` 0 means the screen's scale.
+  public static func platformTile(_ platform: String, side s: CGFloat, scale: CGFloat = 0, rounded: Bool = true) -> UIImage {
     let format = UIGraphicsImageRendererFormat()
-    format.scale = 1
-    let config = UIImage.SymbolConfiguration(pointSize: 170, weight: .medium)
-    guard let glyph = UIImage(systemName: symbol, withConfiguration: config)?
-      .withTintColor(.white, renderingMode: .alwaysOriginal)
-    else { return nil }
-    return UIGraphicsImageRenderer(size: size, format: format).pngData { _ in
-      UIColor(red: 0x25 / 255, green: 0x63 / 255, blue: 0xeb / 255, alpha: 1).setFill()
-      UIBezierPath(rect: CGRect(origin: .zero, size: size)).fill()
-      let g = glyph.size
-      glyph.draw(in: CGRect(x: (size.width - g.width) / 2, y: (size.height - g.height) / 2, width: g.width, height: g.height))
+    if scale > 0 { format.scale = scale }
+    let rect = CGRect(x: 0, y: 0, width: s, height: s)
+    return UIGraphicsImageRenderer(size: rect.size, format: format).image { ctx in
+      let cg = ctx.cgContext
+      (rounded ? UIBezierPath(roundedRect: rect, cornerRadius: s * 0.26) : UIBezierPath(rect: rect)).addClip()
+      let (top, bottom) = tileColors(platform)
+      if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [top.cgColor, bottom.cgColor] as CFArray, locations: [0, 1]) {
+        cg.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: s), options: [])
+      }
+      switch platform {
+      case "windows":
+        UIColor.white.setFill()
+        let w = s * 0.215
+        for x in [s * 0.27, s * 0.515] {
+          for y in [s * 0.27, s * 0.515] {
+            UIBezierPath(roundedRect: CGRect(x: x, y: y, width: w, height: w), cornerRadius: w * 0.12).fill()
+          }
+        }
+      case "android":
+        let green = rgb(0x3ddc84)
+        green.setStroke()
+        for (from, to) in [((0.40, 0.46), (0.32, 0.33)), ((0.60, 0.46), (0.68, 0.33))] {
+          let line = UIBezierPath()
+          line.move(to: CGPoint(x: s * from.0, y: s * from.1))
+          line.addLine(to: CGPoint(x: s * to.0, y: s * to.1))
+          line.lineWidth = s * 0.035
+          line.lineCapStyle = .round
+          line.stroke()
+        }
+        green.setFill()
+        let head = UIBezierPath(arcCenter: CGPoint(x: s * 0.5, y: s * 0.65), radius: s * 0.26, startAngle: .pi, endAngle: 0, clockwise: true)
+        head.close()
+        head.fill()
+        bottom.setFill()
+        for x in [0.39, 0.61] {
+          UIBezierPath(ovalIn: CGRect(x: s * x - s * 0.03, y: s * 0.55 - s * 0.03, width: s * 0.06, height: s * 0.06)).fill()
+        }
+      default:
+        let name = platform == "macos" ? "apple.logo" : "iphone"
+        let config = UIImage.SymbolConfiguration(pointSize: s * 0.42, weight: .regular)
+        guard let glyph = UIImage(systemName: name, withConfiguration: config)?
+          .withTintColor(.white, renderingMode: .alwaysOriginal) else { return }
+        let g = glyph.size
+        glyph.draw(in: CGRect(x: (s - g.width) / 2, y: (s - g.height) / 2 - s * 0.015, width: g.width, height: g.height))
+      }
     }
+  }
+
+  private static func tileColors(_ platform: String) -> (UIColor, UIColor) {
+    switch platform {
+    case "macos": return (rgb(0x5b6472), rgb(0x1f2530))
+    case "windows": return (rgb(0x2b9bf4), rgb(0x0063b8))
+    case "android": return (rgb(0x0d4157), rgb(0x062636))
+    default: return (rgb(0x3b82f6), rgb(0x1d4ed8))
+    }
+  }
+
+  private static func rgb(_ hex: UInt32) -> UIColor {
+    UIColor(red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: 1)
   }
 
   // MARK: Live online check (share extension)
