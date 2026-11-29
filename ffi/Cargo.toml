@@ -1,6 +1,6 @@
 [package]
 name = "kitedrop-ffi"
-version = "0.1.1"
+version = "0.1.2"
 description = "UniFFI bindings (Swift, Kotlin) for kitedrop-core"
 publish = false
 edition.workspace = true

@@ -170,3 +170,13 @@ with cargo-xwin (Microsoft license accepted by the owner); Windows test later.
   (`osascript` left it empty on macOS 27). Checked against the pasteboard; not yet tried in the installed app.
 - iPhone share extension: live online check, last used device first, share sheet top-row suggestion that sends
   directly. Built code typechecks; needs an install on the iPhone and the owner's try.
+
+## 2026-11-29 — Batch notifications, day folders, platform marks, Android share suggestions (D43–D45), v0.1.2
+
+- Desktop: one notification per batch of received files with "Copy all"; clicking it shows every file of the
+  batch selected in Finder / Explorer; files go to `Downloads/kitedrop/<YYYY-MM-DD>/` (D43). Installed on the Mac.
+- Platform marks on every device card: desktop window, phone app, Android share screen (D44).
+- Android: Sharing Shortcuts for the system share sheet, last used device first; installed by the owner from a
+  kitedrop-sent APK, works.
+- iPhone app declares `INSendMessageIntent` (D45); reinstalled.
+- `v0.1.2` tagged; the release workflow builds the installers.

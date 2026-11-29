@@ -552,3 +552,11 @@ Windows yet — Phase 5 adds a Windows job so this class of bug is caught before
 - Android share screen: the plain text list became device cards (mark, online dot, name, status) built in code;
   the last used device is first. Checked: prebuild puts the meta-data on `MainActivity`, the release APK builds.
 
+
+## D45 — App declares `INSendMessageIntent` for share sheet suggestions (2026-11-29)
+
+- The iPhone app's `Info.plist` now lists `INSendMessageIntent` in `NSUserActivityTypes` (set in
+  `mobile/app.json`; prebuild keeps Expo Router's own entry next to it). Apple's guide "Supporting suggestions in
+  your app's share extension" names only the extension's `IntentsSupported`, but developers report that
+  donations fail with `IntentsErrorDomain` 1901 when the app does not declare the intent type. Declaring it is
+  harmless; whether it was the reason the top-row suggestion did not show yet is **not verified**.
