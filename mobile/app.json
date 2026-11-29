@@ -47,7 +47,8 @@
           "cameraPermission": "kitedrop uses the camera to scan the pairing code of your other devices.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "./plugins/with-share-shortcuts"
     ],
     "scheme": "kitedrop",
     "experiments": {

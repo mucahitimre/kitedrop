@@ -78,14 +78,15 @@ class KitedropNativeModule : Module() {
 
     AsyncFunction("pair") Coroutine { uri: String -> callAsync { node().pair(uri) } }
     AsyncFunction("sendText") Coroutine { targets: List<String>, text: String ->
-      callAsync { node().sendText(targets, text) }
+      callAsync { node().sendText(targets, text) }.also { ShareTargets.sent(context, targets) }
     }
     AsyncFunction("sendLink") Coroutine { targets: List<String>, url: String ->
-      callAsync { node().sendLink(targets, url) }
+      callAsync { node().sendLink(targets, url) }.also { ShareTargets.sent(context, targets) }
     }
     /** `path`: a file path (document picker copies into the cache). */
     AsyncFunction("sendFile") Coroutine { targets: List<String>, path: String, name: String?, mime: String? ->
       callAsync { node().sendFile(targets, path.removePrefix("file://"), name, mime) }
+        .also { ShareTargets.sent(context, targets) }
     }
     AsyncFunction("removeDevice") Coroutine { id: String -> callAsync { node().removeDevice(id) } }
     AsyncFunction("renameDevice") Coroutine { id: String, name: String -> callAsync { node().renameDevice(id, name) } }

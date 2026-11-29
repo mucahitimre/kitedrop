@@ -3,16 +3,31 @@ package com.mucahitimre.kitedrop.bridge
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.pm.ShortcutManagerCompat
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import uniffi.kitedrop_ffi.DeviceItem
 
 /**
  * Android share target (design §8): "Share → kitedrop" from any app. A small native dialog picks
- * the device; no React Native is involved, so it opens fast.
+ * the device; no React Native is involved, so it opens fast. Device cards show the platform mark;
+ * the last used device comes first; opened from a share sheet suggestion it sends straight to that
+ * device (decisions D44).
  */
 class ShareActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,35 +40,101 @@ class ShareActivity : Activity() {
       finish()
       return
     }
-    val targets = node.devices().filter { !it.isSelf }
+    val last = ShareTargets.lastUsed(this)
+    val targets = node.devices().filter { !it.isSelf }.sortedBy { if (it.id == last) 0 else 1 }
     if (targets.isEmpty()) {
       toast("No other devices yet. Open kitedrop to add one.")
       finish()
       return
     }
-    val labels = targets.map { d ->
-      val state = when {
-        d.platform == "ios" -> "gets it when the app opens"
-        d.online -> "online"
-        else -> "offline — sent when it is back"
-      }
-      "${d.name}  ·  $state"
-    } + if (targets.size > 1) listOf("All devices") else emptyList()
+    // Picked from the system share sheet's suggestions: no dialog.
+    val suggested = ShareTargets.deviceOf(intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
+    if (suggested != null && targets.any { it.id == suggested }) {
+      ShareTargets.used(this, suggested)
+      send(listOf(suggested))
+      return
+    }
+    val rows: List<DeviceItem?> = targets + if (targets.size > 1) listOf(null) else emptyList()
     AlertDialog.Builder(this)
       .setTitle("Send with kitedrop")
-      .setItems(labels.toTypedArray()) { _, which ->
-        val ids = if (which == targets.size) targets.map { it.id } else listOf(targets[which].id)
+      .setAdapter(DeviceAdapter(rows)) { _, which ->
+        val ids = rows[which]?.let { listOf(it.id) } ?: targets.map { it.id }
         send(ids)
       }
       .setOnCancelListener { finish() }
       .show()
   }
 
+  /** One card per device: platform mark with online dot, name, status. `null` = "All devices". */
+  private inner class DeviceAdapter(private val rows: List<DeviceItem?>) : BaseAdapter() {
+    override fun getCount() = rows.size
+    override fun getItem(position: Int) = rows[position]
+    override fun getItemId(position: Int) = position.toLong()
+
+    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+      val d = rows[position]
+      val dp = resources.displayMetrics.density
+      fun px(v: Int) = (v * dp).toInt()
+      val row = LinearLayout(this@ShareActivity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(24), px(10), px(24), px(10))
+      }
+      val avatar = FrameLayout(this@ShareActivity)
+      if (d != null) {
+        avatar.addView(ImageView(this@ShareActivity).apply {
+          setImageBitmap(PlatformMark.bitmap(d.platform, px(40)))
+        }, FrameLayout.LayoutParams(px(40), px(40)))
+        if (d.platform != "ios") {
+          avatar.addView(View(this@ShareActivity).apply {
+            background = GradientDrawable().apply {
+              shape = GradientDrawable.OVAL
+              setColor(if (d.online) 0xff22c55e.toInt() else 0xff94a3b8.toInt())
+              setStroke(px(2), 0xffffffff.toInt())
+            }
+          }, FrameLayout.LayoutParams(px(13), px(13), Gravity.END or Gravity.BOTTOM))
+        }
+      }
+      row.addView(avatar, LinearLayout.LayoutParams(px(43), px(43)))
+      val texts = LinearLayout(this@ShareActivity).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(px(14), 0, 0, 0)
+      }
+      texts.addView(TextView(this@ShareActivity).apply {
+        text = d?.name ?: "All devices"
+        textSize = 16f
+        setTypeface(typeface, Typeface.BOLD)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+      })
+      if (d != null) {
+        texts.addView(TextView(this@ShareActivity).apply {
+          text = "${platformName(d.platform)} · ${status(d)}"
+          textSize = 13f
+          alpha = 0.7f
+          maxLines = 1
+          ellipsize = TextUtils.TruncateAt.END
+        })
+      }
+      row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+      return row
+    }
+  }
+
+  private fun platformName(p: String) =
+    mapOf("macos" to "Mac", "windows" to "Windows", "android" to "Android", "ios" to "iPhone")[p] ?: p
+
+  private fun status(d: DeviceItem) = when {
+    d.platform == "ios" -> "gets it when the app opens"
+    d.online -> "online"
+    else -> "offline — sent when it is back"
+  }
+
   private fun send(ids: List<String>) {
     val intent = intent
     Thread {
       val result = try {
-        runBlocking { dispatch(intent, ids) }
+        runBlocking { dispatch(intent, ids) }.also { ShareTargets.sent(this, ids) }
       } catch (e: Exception) {
         "Could not send: ${e.message}"
       }

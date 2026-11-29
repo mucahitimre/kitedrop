@@ -23,4 +23,6 @@ dependencies {
   implementation "net.java.dev.jna:jna:5.17.0@aar"
   // UniFFI async functions become Kotlin suspend functions.
   implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
+  // Sharing Shortcuts (ShortcutManagerCompat, IconCompat) and PathParser for the platform marks (D44).
+  implementation "androidx.core:core:1.13.1"
 }

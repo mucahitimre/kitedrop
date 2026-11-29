@@ -9,7 +9,9 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
+import { SvgXml } from 'react-native-svg';
 
+import { platformSvg } from '@/lib/platform-mark';
 import { useTheme } from '@/lib/theme';
 
 /** SF Symbols on iOS, Material Symbols on Android (expo-symbols), so each platform looks native. */
@@ -32,10 +34,6 @@ const ICONS = {
   trash: { ios: 'trash', android: 'delete' },
   battery: { ios: 'battery.100.bolt', android: 'battery_charging_full' },
   pair: { ios: 'link.badge.plus', android: 'add_link' },
-  ios: { ios: 'iphone', android: 'phone_iphone' },
-  android: { ios: 'smartphone', android: 'smartphone' },
-  macos: { ios: 'laptopcomputer', android: 'laptop_mac' },
-  windows: { ios: 'desktopcomputer', android: 'desktop_windows' },
 } satisfies Record<string, { ios: SFSymbol; android: AndroidSymbol }>;
 
 export type IconName = keyof typeof ICONS;
@@ -129,18 +127,12 @@ export function IconButton({ icon, label, onPress }: { icon: IconName; label: st
   );
 }
 
-/** Device platform icon with an online dot (no dot for the iPhone: it is never "online"). */
+/** Device platform mark with an online dot (no dot for the iPhone: it is never "online"). */
 export function Avatar({ platform, online, size = 40 }: { platform: string; online?: boolean | null; size?: number }) {
   const t = useTheme();
-  const name = (platform in ICONS ? platform : 'android') as IconName;
   return (
-    <View
-      style={[
-        styles.avatar,
-        { width: size, height: size, borderRadius: size * 0.27, backgroundColor: t.accentSoft },
-      ]}
-    >
-      <Icon name={name} size={size * 0.5} color={t.accent} />
+    <View style={[styles.avatar, { width: size, height: size }]}>
+      <SvgXml xml={platformSvg(platform)} width={size} height={size} />
       {online != null && (
         <View style={[styles.statusDot, { backgroundColor: online ? t.ok : t.muted, borderColor: t.card }]} />
       )}

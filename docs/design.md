@@ -102,7 +102,8 @@ Technical detail choices inside a decision are free but must be logged in [decis
 - **iPhone receive:** when the app opens and when a notification is tapped, polls every member's outbox,
   downloads envelopes, sends receipts. Photo/video → Photos (with permission), file → a kitedrop folder in
   Files, text/link → clipboard.
-- **Android:** sends through a share target; receives through the service. File → `Downloads/kitedrop`,
+- **Android:** sends through a share target (device cards with platform marks, last used first, Sharing
+  Shortcuts in the system share sheet, D44); receives through the service. File → `Downloads/kitedrop`,
   text/link → clipboard. Verify background clipboard-write restrictions; if writing does not work, add a
   "Copy" action to the notification.
 - **Desktop:** global shortcut (send what is on the clipboard), small drop window (a tray icon cannot be a

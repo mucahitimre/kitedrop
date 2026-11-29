@@ -524,3 +524,31 @@ Windows yet — Phase 5 adds a Windows job so this class of bug is caught before
 - Received files are moved into `Downloads/kitedrop/<YYYY-MM-DD>/` (local date) by the desktop host after the
   core stored them (`Host::deliver_file` may move the file); free names come from the core's `reserve_name`,
   now public. Phones are unchanged (iPhone: Photos / Files, Android: `Downloads/kitedrop`).
+
+## D44 — Platform marks everywhere; Android share suggestions (owner request, 2026-11-29)
+
+- Owner: "evet ikisini de yap, Android'e de uygula" — (1) Android gets what the iPhone got in D42 (last used device
+  first, suggestion in the system share sheet, platform marks on the cards); (2) the apps' own device lists
+  (phone app, Mac/Windows window) show the same marks.
+- One drawing in a 100×100 space, kept in three places: `desktop/ui/app.js` (inline SVG, constant markup),
+  `mobile/src/lib/platform-mark.ts` (SVG through `react-native-svg`, added with `npx expo install`, SDK 58
+  version 15.16.0, `npm audit` 0) and Android `PlatformMark.kt` (Canvas). Mac: white Apple logo on graphite;
+  iPhone: dark Apple logo on light grey (it was not shown before; the two Apple devices stay apart); Windows: four
+  white panes on blue; Android: green robot head on navy. The iPhone share extension keeps D42's SF Symbol.
+- Apple logo outside the share extension: Simple Icons path (CC0), not the SF Symbol, because Apple's SF Symbols
+  licence limits them to Apple platforms. Simple Icons has no Windows logo (removed at Microsoft's request), so
+  the panes are our own geometry. Trademarks only label the kind of device (README).
+- Android Sharing Shortcuts (developer.android.com, "Provide Direct Share targets", read 2026-11-29): a
+  `share-target` for `ShareActivity` with category `com.mucahitimre.kitedrop.category.DEVICE` in the module's
+  `res/xml/kitedrop_shortcuts.xml`; the launcher activity references it through `android.app.shortcuts`
+  meta-data, added by the config plugin `mobile/plugins/with-share-shortcuts.js` (the `android/` folder is
+  generated). After each send (share screen and app) `ShortcutManagerCompat.pushDynamicShortcut` publishes one
+  long-lived shortcut per device (`device-<id>`, name, adaptive platform mark: full-bleed tile with the mark in the
+  middle 72/108); shortcuts of removed devices are removed. Picking one opens `ShareActivity` with
+  `EXTRA_SHORTCUT_ID`; it reports the use and sends without the dialog. `androidx.core` 1.13.1 is declared for
+  `ShortcutManagerCompat` and `PathParser` (the app resolves the highest version). The share-sheet ranking is the
+  system's; that kitedrop appears in its top row is **not verified** on the phone yet. From the launcher's
+  long-press menu the shortcut opens the app.
+- Android share screen: the plain text list became device cards (mark, online dot, name, status) built in code;
+  the last used device is first. Checked: prebuild puts the meta-data on `MainActivity`, the release APK builds.
+
