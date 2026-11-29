@@ -109,7 +109,8 @@ Technical detail choices inside a decision are free but must be logged in [decis
   drop target), Windows classic "Send to" menu (the new Windows 11 context menu is out of v1), macOS share
   menu ("Share → kitedrop" in Finder, Safari and other apps) through a share extension that hands the item to
   the app's send window. Folders are sent as one .zip. Receive:
-  notification, file → `Downloads/kitedrop`, text/link → clipboard. No accept dialog (within the group).
+  one notification per batch of files from a sender, file → `Downloads/kitedrop/<YYYY-MM-DD>/`,
+  text/link → clipboard. No accept dialog (within the group).
 - **Windows install:** inbound firewall rule for the Private profile only; if the profile is Public, warn and
   guide the user.
 - **macOS:** Local Network permission is needed for outgoing LAN connections and mDNS; onboarding guides the

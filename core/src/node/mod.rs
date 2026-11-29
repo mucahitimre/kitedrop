@@ -28,6 +28,7 @@ use crate::{DeviceId, DeviceKeys, Error, Fingerprint, PublicIdentity, Result, Tr
 
 pub use client::upload_authorization;
 pub use diagnostics::{LanInterface, NetworkIssue, lan_interfaces};
+pub use receive::reserve_name;
 
 /// Unix time in seconds.
 pub fn now() -> u64 {

@@ -57,7 +57,7 @@ silently.
 
 Phone → computer through the share sheet, computer → phone by dropping files or pressing **⌘⇧K /
 Ctrl+Shift+K** for the clipboard. Text and links land on the other device's clipboard, files in
-`Downloads/kitedrop`.
+`Downloads/kitedrop` (on computers in a folder per day).
 
 </td>
 </tr>
@@ -134,7 +134,7 @@ Downloads are on the [Releases](https://github.com/mucahitimre/kitedrop/releases
 
 | On | Files | Text and links |
 |---|---|---|
-| Mac, Windows | `Downloads/kitedrop`; clicking the notification shows the file in its folder, buttons Open / Copy / Show in Finder | clipboard, notification with Copy |
+| Mac, Windows | `Downloads/kitedrop/<date>/`; one notification per batch, clicking it shows the files in their folder, **Copy** / **Copy all** puts them on the clipboard (Windows also Open / Show in folder) | clipboard, notification with Copy |
 | Android | `Downloads/kitedrop`, notification | clipboard, notification with Copy |
 | iPhone | photos and videos → Photos, other files → Files › kitedrop | clipboard |
 

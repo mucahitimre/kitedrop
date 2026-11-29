@@ -504,3 +504,23 @@ Windows yet — Phase 5 adds a Windows job so this class of bug is caught before
   code (`KitedropShared.platformTile`), no image assets. The Android robot is CC BY 3.0 (attribution in the
   README); the marks are used only to name the kind of device. Whether Apple's SF Symbols terms allow
   `apple.logo` here is **not verified** beyond it being a symbol Apple ships for referring to Apple.
+
+## D43 — Desktop: one notification per batch, Copy all, a folder per day (owner feedback, 2026-11-29)
+
+- "15 files sent, 15 notifications, Copy on each" did not work for the owner, and the single "Copy" button
+  (D42) removed the way to the folder he needs. Now files from one sender that arrive less than 120 s apart
+  form a batch with one notification, posted 1.5 s after the last file and updated in place (same request
+  identifier; macOS replaces a delivered notification with the same identifier). Title "15 files from …",
+  body "first name and 14 more — saved to Downloads/kitedrop/2026-11-29".
+- macOS: one action, "Copy" (one file) or "Copy all" (a batch), so it stays a button; clicking the notification
+  opens Finder with every file of the batch selected (`NSWorkspace.activateFileViewerSelectingURLs`). Copy all
+  writes one pasteboard item per file with its file URL and, for PNG files, the PNG bytes; TIFF only for a
+  single image (a phone screenshot as TIFF is ~15 MB). Checked on the real pasteboard: three files, each with
+  `public.file-url` and `public.png`. Seen while testing: a process that exits right after writing loses the
+  later items' file URLs; the running app is not affected, the test waits one second.
+- Windows: toast buttons are shown directly, so "Open" / "Copy" / "Show in folder" for one file and
+  "Copy all" / "Show in folder" for a batch; Windows toasts are not replaced in place, so a long batch can show
+  more than one toast (debounced the same way). Checked with a cross-compiled clippy run, not on a Windows PC.
+- Received files are moved into `Downloads/kitedrop/<YYYY-MM-DD>/` (local date) by the desktop host after the
+  core stored them (`Host::deliver_file` may move the file); free names come from the core's `reserve_name`,
+  now public. Phones are unchanged (iPhone: Photos / Files, Android: `Downloads/kitedrop`).

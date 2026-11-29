@@ -66,6 +66,33 @@ fn kind_str(k: ContentKind) -> &'static str {
     }
 }
 
+/// Received files go into one folder per day, `Downloads/kitedrop/2026-11-29/` (owner request,
+/// 2026-11-29), so a day's files are easy to find. If the move fails the file stays where the core
+/// put it.
+fn into_day_folder(path: &std::path::Path, name: &str) -> PathBuf {
+    let Some(root) = path.parent() else {
+        return path.to_owned();
+    };
+    let day = root.join(chrono::Local::now().format("%Y-%m-%d").to_string());
+    let moved = std::fs::create_dir_all(&day)
+        .map_err(|e| e.to_string())
+        .and_then(|()| kitedrop_core::node::reserve_name(&day, name).map_err(|e| e.to_string()))
+        .and_then(|dest| match std::fs::rename(path, &dest) {
+            Ok(()) => Ok(dest),
+            Err(e) => {
+                let _ = std::fs::remove_file(&dest);
+                Err(e.to_string())
+            }
+        });
+    match moved {
+        Ok(dest) => dest,
+        Err(e) => {
+            tracing::warn!("could not move {} into the day folder: {e}", path.display());
+            path.to_owned()
+        }
+    }
+}
+
 impl Host for DesktopHost {
     fn deliver_text(&self, kind: ContentKind, text: &str, from: &DeviceInfo) -> Result<(), String> {
         self.app
@@ -97,12 +124,9 @@ impl Host for DesktopHost {
         h: &ContentHeader,
         from: &DeviceInfo,
     ) -> Result<PathBuf, String> {
-        notify::show(
-            &format!("File from {}", from.name),
-            &format!("{} — saved to Downloads/kitedrop", h.name),
-            notify::Target::File(path.to_owned()),
-        );
-        Ok(path.to_owned())
+        let path = into_day_folder(path, &h.name);
+        notify::file_received(&format!("{:?}", from.device_id), &from.name, path.clone());
+        Ok(path)
     }
 
     fn https_post(&self, url: &str, json_body: &str) -> Result<u16, String> {
@@ -900,4 +924,23 @@ pub fn run() {
             }
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod day_folder_tests {
+    #[test]
+    fn moves_into_todays_folder_without_overwriting() {
+        let root = tempfile::tempdir().unwrap();
+        let day = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let a = root.path().join("shot.png");
+        std::fs::write(&a, b"one").unwrap();
+        let moved = super::into_day_folder(&a, "shot.png");
+        assert_eq!(moved, root.path().join(&day).join("shot.png"));
+        let b = root.path().join("shot (2).png");
+        std::fs::write(&b, b"two").unwrap();
+        let moved2 = super::into_day_folder(&b, "shot.png");
+        assert_eq!(moved2, root.path().join(&day).join("shot (2).png"));
+        assert_eq!(std::fs::read(moved).unwrap(), b"one");
+        assert!(!a.exists() && !b.exists());
+    }
 }

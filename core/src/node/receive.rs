@@ -255,7 +255,7 @@ pub(crate) fn sanitize_name(name: &str) -> String {
 
 /// Creates an empty file with a free name (`name`, `name (2)`, …) so concurrent receives never
 /// overwrite each other or existing files.
-pub(crate) fn reserve_name(dir: &Path, name: &str) -> Result<PathBuf> {
+pub fn reserve_name(dir: &Path, name: &str) -> Result<PathBuf> {
     let name = sanitize_name(name);
     let (stem, ext) = match name.rfind('.') {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
