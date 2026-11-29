@@ -1,5 +1,6 @@
 //! Desktop notifications with action buttons (owner request, 2026-11-19): a received file offers
-//! "Open" / "Copy" / "Show in folder", a link "Open link" / "Copy", a text "Copy". Clicking the
+//! "Copy" on macOS ("Open" / "Copy" / "Show in folder" on Windows), a link "Open link" / "Copy", a
+//! text "Copy". Clicking the
 //! notification itself shows a file in its folder (selected), opens a link, copies a text. macOS: UNUserNotificationCenter categories; Windows: toast buttons.
 //! Debug runs outside an app bundle fall back to the notification plugin (no buttons).
 
@@ -239,14 +240,10 @@ mod mac {
         // The center keeps only a weak reference; the delegate lives as long as the app.
         std::mem::forget(delegate);
         let categories = NSSet::from_retained_slice(&[
-            category(
-                "file",
-                &[
-                    action("open", "Open"),
-                    action("copy", "Copy"),
-                    action("reveal", "Show in Finder"),
-                ],
-            ),
+            // Only "Copy": with more than one action macOS hides them behind "Options"; a single
+            // action is a button right on the notification (owner request, 2026-11-29). Clicking the
+            // notification still shows the file in Finder.
+            category("file", &[action("copy", "Copy")]),
             category(
                 "link",
                 &[action("open", "Open link"), action("copy", "Copy")],

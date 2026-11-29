@@ -491,5 +491,10 @@ Windows yet — Phase 5 adds a Windows job so this class of bug is caught before
   share extension" (read 2026-11-28). The ranking of the top row is iOS's own; that a kitedrop device appears
   there after a few sends is **not verified** until tried on the phone. Donations of a removed device are not
   deleted yet; tapping such a suggestion shows the normal list.
+- macOS file notifications keep only the "Copy" action (owner choice, 2026-11-29). With more than one action
+  macOS shows them behind an "Options" menu; one action is a button on the notification. Clicking the
+  notification still shows the file in Finder; "Open" is gone on macOS (open it from Finder). Windows toasts
+  keep all three buttons, they are shown directly. The "Options" grouping is observed behaviour, not stated in
+  Apple's documentation (it only says banners show at most two actions).
 - Apple's article says to replace `NSExtensionActivationRule = TRUEPREDICATE` before App Store review; this
   matters for TestFlight / App Store, not for the current development installs.
