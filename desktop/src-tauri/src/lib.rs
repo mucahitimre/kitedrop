@@ -775,7 +775,7 @@ fn tray_icon(light_bar: bool) -> tauri::Result<tauri::image::Image<'static>> {
         return Ok(black.to_owned());
     }
     let mut rgba = black.rgba().to_vec();
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         px[0] = 255 - px[0];
         px[1] = 255 - px[1];
         px[2] = 255 - px[2];
@@ -998,8 +998,10 @@ mod tray_icon_tests {
         let mut kite = 0;
         for (b, w) in black
             .rgba()
-            .chunks_exact(4)
-            .zip(white.rgba().chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(white.rgba().as_chunks::<4>().0)
         {
             assert_eq!(b[3], w[3], "alpha unchanged");
             if b[3] == 255 {
