@@ -112,7 +112,8 @@ Technical detail choices inside a decision are free but must be logged in [decis
   the app's send window. Folders are sent as one .zip. Receive:
   one notification per batch of files from a sender (ends when the notification is acted on, D46), file → `Downloads/kitedrop/<YYYY-MM-DD>/`,
   text/link → clipboard. No accept dialog (within the group).
-- **Windows install:** inbound firewall rule for the Private profile only; if the profile is Public, warn and
+- **Windows install:** per user, no administrator rights (D47); inbound firewall rule for kitedrop's ports,
+  Private profile only, added once with administrator rights when missing; if the profile is Public, warn and
   guide the user.
 - **macOS:** Local Network permission is needed for outgoing LAN connections and mDNS; onboarding guides the
   user. Dev builds may also need an Apple-signed identity.

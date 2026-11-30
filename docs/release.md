@@ -13,7 +13,7 @@ iOS through TestFlight, for the owner only.
 
    | Job | Output |
    |---|---|
-   | windows | `kitedrop-<tag>-windows-x64-setup.exe` (NSIS, per-machine, firewall rule + "Send to") |
+   | windows | `kitedrop-<tag>-windows-x64-setup.exe` (NSIS, per-user, firewall rule + "Send to", D47) |
    | macos | `kitedrop-<tag>-macos-universal.dmg` and `.zip` (Apple silicon + Intel) |
    | android | `kitedrop-<tag>-android-arm64.apk` |
 

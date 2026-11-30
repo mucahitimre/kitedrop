@@ -270,9 +270,9 @@ the next poll, and one item never blocks the others.
   no C crypto build for Windows.
 - **Sleep assertion (design §9):** `IOPMAssertionCreateWithName(PreventSystemSleep)` / `SetThreadExecutionState`
   on a dedicated thread while the outbox holds items, released after at most 2 h.
-- **Windows installer:** NSIS `perMachine` (administrator) so the post-install hook can add the inbound firewall
-  rule for the Private profile only, and a "Send to" shortcut (`kitedrop.exe --send <files>`) for the installing
-  user. MSI is not built (WiX runs only on Windows). Built on the Mac with `cargo-xwin`
+- **Windows installer:** NSIS, per-user since D47 (was `perMachine` with administrator rights for the inbound
+  firewall rule), Private-profile firewall rule and a "Send to" shortcut (`kitedrop.exe --send <files>`) for
+  the installing user. MSI is not built (WiX runs only on Windows). Built on the Mac with `cargo-xwin`
   (`scripts/build-desktop.sh windows`; owner approved accepting Microsoft's CRT/SDK license, 2026-11-19).
   The installer is unsigned: SmartScreen shows a warning until a code-signing certificate exists.
 - **macOS:** `LSUIElement` (no Dock icon), Local Network usage string and `_kitedrop._tcp` in Info.plist.
@@ -579,3 +579,55 @@ the notification brought kitedrop's window to the front, so the keyboard was not
   window are not hidden. Windows does not bring the app forward on a toast click.
 - Test: `notify::batch_tests::acting_on_a_notification_ends_its_batch`. That the focus stays in Finder is
   **not verified** until the owner tries it.
+
+## D47 — Windows installs per user; the firewall rule is bound to ports (owner request, 2026-11-30)
+
+Owner report: the 0.1.3 setup asked for administrator rights on a work PC where the owner is not an
+administrator, so 0.1.1 (installed per-machine earlier) could not be updated. Owner asked for an install
+without administrator rights that updates the running app.
+
+- NSIS `installMode` is `currentUser`: installs to `%LOCALAPPDATA%\kitedrop`, registry under HKCU, no UAC.
+  Later setups update that copy without a UAC prompt: Tauri's own check offers to close the running app,
+  and the setup starts the new one.
+- The firewall rule is the one thing that needs an administrator, and the PC's default blocks inbound
+  connections (the sender connects to the receiver, so without the rule the PC can send but not receive). The
+  rule is now **`kitedrop LAN`: TCP 52525–52534 and UDP 5353 inbound, Private profile**, bound to the ports
+  instead of the program path, so a changed install folder keeps it. The post-install hook reads it without
+  rights (`netsh … show rule`, exit code 1 = missing) and only when it is missing asks for administrator
+  rights once (`runas` on one `cmd /c netsh …`), which also deletes the old program-bound rule `kitedrop`.
+  Declining the prompt still completes the install. Silent installs (`/S`) do not ask.
+  Trade-off: a port rule also allows another program that listens on those ports; on the Private profile only.
+- Uninstall leaves the firewall rule (removing it needs an administrator):
+  `netsh advfirewall firewall delete rule name="kitedrop LAN"` from an administrator prompt.
+- Moving from a per-machine install (≤ 0.1.3): the per-user setup does not see the HKLM install, so it does
+  not try to uninstall it (which would ask for rights). Before copying, the hook stops a kitedrop of this user
+  that runs from another folder, because it holds the single-instance lock and the new copy would hand over
+  to it and exit. At every start the app rewrites a start-at-login entry that is still on to its own path, so
+  the old copy does not start at sign-in. The old copy stays in Program Files (with its Start menu entry)
+  until an administrator removes it.
+- **Not verified on a real move yet:** the installer builds locally; the install on the owner's work PC is
+  pending.
+- Follow-up: the app does not yet warn when the firewall rule is missing (e.g. the prompt was declined).
+- Considered and declined by the owner (2026-11-30): letting a PC without the rule receive by pulling from
+  the other devices' outboxes (outbound only). Receiving on Windows needs the rule, so an administrator once.
+
+## D48 — Windows tray icon follows the taskbar theme; test binaries get the app manifest (2026-11-30)
+
+Owner: the icon work that shows on the Mac and the iPhone did not reach Windows. Two causes:
+
+- The platform marks on device cards (D44) came in 0.1.2; the owner's Windows PC still runs 0.1.1 (it could not
+  be updated without administrator rights, D47). 0.1.4 brings them; no code change needed.
+- The tray icon is a black kite meant as a macOS template image, which the menu bar recolors. Windows shows
+  the pixels as they are, so the kite almost disappears on the default dark taskbar (the owner's PC:
+  `SystemUsesLightTheme` = 0). On Windows the tray now uses a white kite on a dark taskbar and the black one
+  on a light taskbar, read from `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
+  `SystemUsesLightTheme`, and switches when that value changes (`RegNotifyChangeKeyValue` on its own thread).
+  The white kite is the black one with its colors inverted (alpha unchanged), so there is one drawing.
+  Tests: `tray_icon_tests` (white kite keeps the shape; the registry read matches `reg query` on the PC).
+  Not yet seen on the taskbar itself.
+- CI on Windows had been failing since 0.1.3: the desktop unit-test binary exited with
+  `STATUS_ENTRYPOINT_NOT_FOUND` before any test ran, because tauri-build embeds the Common Controls v6
+  manifest only into the app. `build.rs` now embeds the same manifest (`windows/app.manifest`, copied from
+  the one in the built app) into every binary of the crate with `/MANIFEST:EMBED /MANIFESTINPUT`, and turns
+  tauri-build's own off. Checked: the tests run, the app still carries exactly one manifest. Not checked: the
+  Mac cross-build with `cargo-xwin` (lld-link) — the release workflow builds Windows on a Windows runner.

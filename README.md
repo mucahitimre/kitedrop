@@ -103,8 +103,11 @@ Downloads are on the [Releases](https://github.com/mucahitimre/kitedrop/releases
   at login. If kitedrop is missing from the **Share** menu, choose *Edit Extensions…* at the bottom of that menu
   and turn kitedrop on.
 - **Windows:** run `kitedrop-…-windows-x64-setup.exe`. The installer is not code-signed, so SmartScreen shows
-  "Windows protected your PC": choose *More info → Run anyway*. It adds a firewall rule for **private**
-  networks only and an Explorer "Send to" entry; kitedrop starts at sign-in and lives in the tray.
+  "Windows protected your PC": choose *More info → Run anyway*. It installs for your user only, without
+  administrator rights, and adds an Explorer "Send to" entry; kitedrop starts at sign-in and lives in the tray.
+  The first time, Windows asks for administrator rights **once** to add a firewall rule for kitedrop's ports on
+  **private** networks only. Without it this PC can send but not receive. Later versions install over it with
+  no prompt. (An older version installed in Program Files stays there until an administrator removes it.)
 - **Android:** download the `.apk` on the phone and open it (allow installing from your browser when Android
   asks). Then open kitedrop and allow notifications and "no battery restrictions" so it can receive with the
   screen off.

@@ -720,9 +720,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit kitedrop", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&open, &clip, &drop, &pair, &sep, &quit])?;
-    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
+    #[cfg(windows)]
+    let light_bar = platform::taskbar_is_light();
+    #[cfg(not(windows))]
+    let light_bar = true;
     TrayIconBuilder::with_id("main")
-        .icon(icon)
+        .icon(tray_icon(light_bar)?)
         .icon_as_template(true)
         .tooltip("kitedrop")
         .menu(&menu)
@@ -751,7 +754,37 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        platform::watch_taskbar_theme(move |light| {
+            if let (Some(tray), Ok(icon)) = (app.tray_by_id("main"), tray_icon(light)) {
+                let _ = tray.set_icon(Some(icon));
+            }
+        });
+    }
     Ok(())
+}
+
+/// The kite for the tray: black for a light bar, white for a dark one. On macOS the black kite
+/// is a template image that the menu bar recolors itself; Windows shows the pixels as they are,
+/// so a black kite disappears on the default dark taskbar.
+fn tray_icon(light_bar: bool) -> tauri::Result<tauri::image::Image<'static>> {
+    let black = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
+    if light_bar {
+        return Ok(black.to_owned());
+    }
+    let mut rgba = black.rgba().to_vec();
+    for px in rgba.chunks_exact_mut(4) {
+        px[0] = 255 - px[0];
+        px[1] = 255 - px[1];
+        px[2] = 255 - px[2];
+    }
+    Ok(tauri::image::Image::new_owned(
+        rgba,
+        black.width(),
+        black.height(),
+    ))
 }
 
 /// Debug builds only: `KITEDROP_DEV_DIR` keeps all state (data, downloads, a plain key file) in
@@ -816,7 +849,9 @@ fn start_node(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Turns on start-at-login once, on first run (design §2); the user can turn it off later.
+/// Turns on start-at-login once, on first run (design §2); the user can turn it off later. Later runs
+/// rewrite an entry that is still on, so it starts this copy: the install folder can change (Windows,
+/// per-machine Program Files → per-user, D47), and an old entry would start the old copy at login.
 fn first_run_autostart(app: &AppHandle) {
     if dev_dir().is_some() {
         return;
@@ -826,6 +861,9 @@ fn first_run_autostart(app: &AppHandle) {
     };
     let flag = dir.join("autostart-configured");
     if flag.exists() {
+        if app.autolaunch().is_enabled().unwrap_or(false) {
+            let _ = app.autolaunch().enable();
+        }
         return;
     }
     if app.autolaunch().enable().is_ok() {
@@ -942,5 +980,52 @@ mod day_folder_tests {
         assert_eq!(moved2, root.path().join(&day).join("shot (2).png"));
         assert_eq!(std::fs::read(moved).unwrap(), b"one");
         assert!(!a.exists() && !b.exists());
+    }
+}
+
+#[cfg(test)]
+mod tray_icon_tests {
+    use super::tray_icon;
+
+    #[test]
+    fn dark_bar_gets_a_white_kite_with_the_same_shape() {
+        let black = tray_icon(true).unwrap();
+        let white = tray_icon(false).unwrap();
+        assert_eq!(
+            (black.width(), black.height()),
+            (white.width(), white.height())
+        );
+        let mut kite = 0;
+        for (b, w) in black
+            .rgba()
+            .chunks_exact(4)
+            .zip(white.rgba().chunks_exact(4))
+        {
+            assert_eq!(b[3], w[3], "alpha unchanged");
+            if b[3] == 255 {
+                kite += 1;
+                assert_eq!(&b[..3], &[0, 0, 0]);
+                assert_eq!(&w[..3], &[255, 255, 255]);
+            }
+        }
+        assert!(kite > 0, "the kite has opaque pixels");
+    }
+
+    /// Compares with `reg query`, the reference reading of the same value.
+    #[cfg(windows)]
+    #[test]
+    fn taskbar_theme_matches_reg_query() {
+        let out = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "/v",
+                "SystemUsesLightTheme",
+            ])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let expected = text.contains("0x1");
+        assert_eq!(crate::platform::taskbar_is_light(), expected, "{text}");
     }
 }

@@ -1,5 +1,6 @@
 //! Desktop-specific services: device identity in the OS secure store, the device name, a
-//! sleep assertion while the outbox holds items, and the Windows network profile check.
+//! sleep assertion while the outbox holds items, the Windows network profile check and the
+//! Windows taskbar theme (for the tray icon).
 
 use std::sync::mpsc::{Sender, channel};
 
@@ -271,3 +272,76 @@ pub fn platform_issues() -> Vec<NetworkIssue> {
 pub fn platform_issues() -> Vec<NetworkIssue> {
     Vec::new()
 }
+
+/// Windows: the taskbar theme key (`SystemUsesLightTheme`: 1 = light taskbar, 0 = dark). Windows does
+/// not recolor tray icons the way macOS recolors a template image, so the tray icon follows it.
+#[cfg(windows)]
+mod taskbar {
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, KEY_READ, REG_NOTIFY_CHANGE_LAST_SET,
+        RRF_RT_REG_DWORD, RegCloseKey, RegGetValueW, RegNotifyChangeKeyValue, RegOpenKeyExW,
+    };
+    use windows::core::w;
+
+    const KEY: windows::core::PCWSTR =
+        w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+
+    /// Light taskbar? A missing value means the default dark taskbar of Windows 10/11.
+    pub fn is_light() -> bool {
+        let mut value = 0u32;
+        let mut size = size_of::<u32>() as u32;
+        let r = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                KEY,
+                w!("SystemUsesLightTheme"),
+                RRF_RT_REG_DWORD,
+                None,
+                Some(&mut value as *mut u32 as *mut _),
+                Some(&mut size),
+            )
+        };
+        r == ERROR_SUCCESS && value == 1
+    }
+
+    /// Calls `on_change` with the new state whenever the taskbar theme changes. Runs on its own
+    /// thread, blocked in `RegNotifyChangeKeyValue` between changes.
+    pub fn watch(on_change: impl Fn(bool) + Send + 'static) {
+        std::thread::spawn(move || {
+            let mut key = HKEY::default();
+            let opened = unsafe {
+                RegOpenKeyExW(
+                    HKEY_CURRENT_USER,
+                    KEY,
+                    None,
+                    KEY_READ | KEY_NOTIFY,
+                    &mut key,
+                )
+            };
+            if opened != ERROR_SUCCESS {
+                return;
+            }
+            let mut last = is_light();
+            loop {
+                let r = unsafe {
+                    RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, None, false)
+                };
+                if r != ERROR_SUCCESS {
+                    break;
+                }
+                let now = is_light();
+                if now != last {
+                    last = now;
+                    on_change(now);
+                }
+            }
+            unsafe {
+                let _ = RegCloseKey(key);
+            }
+        });
+    }
+}
+
+#[cfg(windows)]
+pub use taskbar::{is_light as taskbar_is_light, watch as watch_taskbar_theme};

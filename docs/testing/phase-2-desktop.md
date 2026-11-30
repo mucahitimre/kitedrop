@@ -13,8 +13,8 @@ Build on the Mac: `scripts/build-desktop.sh mac` and `scripts/build-desktop.sh w
 
 1. Mac: unzip, move `kitedrop.app` to Applications, right-click → Open (ad-hoc signed). Allow the Keychain
    item and "Local Network" when asked. The kite icon appears in the menu bar.
-2. Windows: copy the setup file over, run it. SmartScreen: More info → Run anyway; UAC: Yes (needed for the
-   firewall rule). The kite icon appears in the tray (may be under the ^ arrow).
+2. Windows: copy the setup file over, run it. SmartScreen: More info → Run anyway; no UAC for the install
+   itself (per user, D47); the first time, UAC once for the firewall rule. A second setup over it asks nothing. The kite icon appears in the tray (may be under the ^ arrow).
 
 ## Flows
 
