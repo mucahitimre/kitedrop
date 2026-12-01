@@ -5,11 +5,15 @@
 !define KD_FW_RULE "kitedrop LAN"
 
 !macro NSIS_HOOK_PREINSTALL
-  ; A kitedrop running from another folder (a per-machine install in Program Files, before D47) holds the
-  ; single-instance lock: the new copy started at the end would hand over to it and exit. It belongs to this
-  ; user, so stopping it needs no administrator rights. The copy in $INSTDIR is left to Tauri's own check.
-  nsExec::Exec `powershell -NoProfile -NonInteractive -Command "$$p = Get-Process kitedrop -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and $$_.Path -ne '$INSTDIR\kitedrop.exe' }; $$p | Stop-Process -Force -ErrorAction SilentlyContinue; $$p | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue"`
+  ; Stop every running kitedrop of this user (no administrator rights needed), so the update needs no
+  ; question. A copy running from another folder (a per-machine install in Program Files, before D47)
+  ; would otherwise keep the single-instance lock, and the new copy started at the end would hand over
+  ; to it and exit (seen 2026-11-30). By image name, not by path: the installer is 32-bit, and a 32-bit
+  ; process cannot read a 64-bit process's path through Get-Process; paths can also differ only in
+  ; 8.3 short names. Another user's kitedrop is refused (access denied) and keeps running.
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM kitedrop.exe'
   Pop $0
+  Sleep 500
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

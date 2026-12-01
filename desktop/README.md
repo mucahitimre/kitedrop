@@ -6,7 +6,7 @@ Tauri v2 tray / menu-bar app for macOS and Windows. Uses `kitedrop-core` directl
 |---|---|
 | `src-tauri/src/lib.rs` | app: node start, tray menu, windows, global shortcut, drop window, commands for the UI |
 | `src-tauri/src/platform.rs` | identity in Keychain / Credential Manager, device name, sleep assertion, Windows network profile, Windows taskbar theme (tray icon) |
-| `src-tauri/windows/hooks.nsh` | per-user installer (D47): stops an old copy running from another folder, firewall rule for the ports (Private profile only, asks for rights only when missing), classic "Send to" entry |
+| `src-tauri/windows/hooks.nsh` | per-user installer (D47): stops a running kitedrop so the update needs no question, firewall rule for the ports (Private profile only, asks for rights only when missing), classic "Send to" entry |
 | `ui/` | static HTML/JS (no build step); peer-supplied text is set with `textContent` only |
 
 Build: `cargo tauri build` in `src-tauri/` (macOS `.app`/`.dmg`; Windows NSIS installer, see decisions D30).

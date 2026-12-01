@@ -587,8 +587,8 @@ administrator, so 0.1.1 (installed per-machine earlier) could not be updated. Ow
 without administrator rights that updates the running app.
 
 - NSIS `installMode` is `currentUser`: installs to `%LOCALAPPDATA%\kitedrop`, registry under HKCU, no UAC.
-  Later setups update that copy without a UAC prompt: Tauri's own check offers to close the running app,
-  and the setup starts the new one.
+  Later setups update that copy without a UAC prompt: the hook stops the running app (below) and the setup
+  starts the new one.
 - The firewall rule is the one thing that needs an administrator, and the PC's default blocks inbound
   connections (the sender connects to the receiver, so without the rule the PC can send but not receive). The
   rule is now **`kitedrop LAN`: TCP 52525–52534 and UDP 5353 inbound, Private profile**, bound to the ports
@@ -600,9 +600,12 @@ without administrator rights that updates the running app.
 - Uninstall leaves the firewall rule (removing it needs an administrator):
   `netsh advfirewall firewall delete rule name="kitedrop LAN"` from an administrator prompt.
 - Moving from a per-machine install (≤ 0.1.3): the per-user setup does not see the HKLM install, so it does
-  not try to uninstall it (which would ask for rights). Before copying, the hook stops a kitedrop of this user
-  that runs from another folder, because it holds the single-instance lock and the new copy would hand over
-  to it and exit. At every start the app rewrites a start-at-login entry that is still on to its own path, so
+  not try to uninstall it (which would ask for rights). Before copying, the hook stops every kitedrop of this
+  user (`taskkill /F /IM kitedrop.exe`): a copy from another folder holds the single-instance lock, and the new
+  copy would hand over to it and exit. The first version of the hook (in the first v0.1.4 build) matched by
+  path through Get-Process, which finds nothing from the 32-bit installer (a 32-bit process cannot read a
+  64-bit process's path): on the owner's PC 0.1.1 kept running and 0.1.4 exited. Tested with a 32-bit NSIS
+  program and two 64-bit dummy processes. At every start the app rewrites a start-at-login entry that is still on to its own path, so
   the old copy does not start at sign-in. The old copy stays in Program Files (with its Start menu entry)
   until an administrator removes it.
 - **Not verified on a real move yet:** the installer builds locally; the install on the owner's work PC is
