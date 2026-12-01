@@ -1,6 +1,6 @@
 [package]
 name = "kitedrop-desktop"
-version = "0.1.4"
+version = "0.1.5"
 description = "kitedrop tray app for macOS and Windows"
 edition.workspace = true
 license.workspace = true

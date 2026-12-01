@@ -602,9 +602,9 @@ without administrator rights that updates the running app.
 - Moving from a per-machine install (≤ 0.1.3): the per-user setup does not see the HKLM install, so it does
   not try to uninstall it (which would ask for rights). Before copying, the hook stops every kitedrop of this
   user (`taskkill /F /IM kitedrop.exe`): a copy from another folder holds the single-instance lock, and the new
-  copy would hand over to it and exit. The first version of the hook (in the first v0.1.4 build) matched by
+  copy would hand over to it and exit. The first version of the hook (tag v0.1.4, withdrawn before publishing) matched by
   path through Get-Process, which finds nothing from the 32-bit installer (a 32-bit process cannot read a
-  64-bit process's path): on the owner's PC 0.1.1 kept running and 0.1.4 exited. Tested with a 32-bit NSIS
+  64-bit process's path): on the owner's PC 0.1.1 kept running and the new copy exited. Tested with a 32-bit NSIS
   program and two 64-bit dummy processes. At every start the app rewrites a start-at-login entry that is still on to its own path, so
   the old copy does not start at sign-in. The old copy stays in Program Files (with its Start menu entry)
   until an administrator removes it.
@@ -619,7 +619,7 @@ without administrator rights that updates the running app.
 Owner: the icon work that shows on the Mac and the iPhone did not reach Windows. Two causes:
 
 - The platform marks on device cards (D44) came in 0.1.2; the owner's Windows PC still runs 0.1.1 (it could not
-  be updated without administrator rights, D47). 0.1.4 brings them; no code change needed.
+  be updated without administrator rights, D47). 0.1.5 brings them; no code change needed.
 - The tray icon is a black kite meant as a macOS template image, which the menu bar recolors. Windows shows
   the pixels as they are, so the kite almost disappears on the default dark taskbar (the owner's PC:
   `SystemUsesLightTheme` = 0). On Windows the tray now uses a white kite on a dark taskbar and the black one

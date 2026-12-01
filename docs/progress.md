@@ -184,9 +184,11 @@ with cargo-xwin (Microsoft license accepted by the owner); Windows test later.
   clicking no longer brings kitedrop to the front (D46). Installed on the Mac.
 - `v0.1.3` with D46.
 
-## 2026-11-30 — Windows installs without administrator rights (D47), v0.1.4
+## 2026-11-30 — Windows installs without administrator rights (D47), v0.1.5
 
 - Windows setup is per user (`%LOCALAPPDATA%\kitedrop`, no UAC); the firewall rule is bound to kitedrop's
   ports and asked for once, only when missing. The app points start-at-login at its own path.
 - Windows tray icon: white kite on a dark taskbar, black on a light one, follows theme changes (D48).
 - Windows CI fixed: desktop test binaries now carry the app manifest (D48).
+- Tag `v0.1.4` was withdrawn before publishing: its setup did not stop the old per-machine copy (32-bit
+  installer, D47). Fixed (`taskkill` by image name); released as `v0.1.5`. Tags cannot be deleted (repository rule).
